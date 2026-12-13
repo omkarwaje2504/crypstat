@@ -1,184 +1,148 @@
-import React from "react";
-import { Link } from "react-router-dom";
-import { useState, useEffect } from "react";
-import { auth, db,storage } from "./firebase";
-import {ref as sRef,getDownloadURL} from "firebase/storage"
-import { onValue, ref } from "firebase/database";
+"use client";
 
+import Link from "next/link";
+import { usePathname } from "next/navigation";
+import { useEffect, useRef, useState } from "react";
+import { logoutAction } from "@/actions/auth";
+import Avatar from "./Avatar";
+import Logo from "./Logo";
+import { buttonClass, cx } from "./ui";
 
+const NAV = [
+  { href: "/", label: "Home" },
+  { href: "/dashboard", label: "Markets" },
+  { href: "/blog", label: "Blog" },
+  { href: "/contact", label: "Contact" },
+];
 
-const Header = (props) => {
-  const [isOpen, setIsOpen] = useState(false);
-  const [name, setName] = useState("");
-  const [imageUrl, setImageUrl] = useState("");
+export default function Header({ user }) {
+  const pathname = usePathname();
+  const [menuOpen, setMenuOpen] = useState(false);
+  const [mobileOpen, setMobileOpen] = useState(false);
+  const menuRef = useRef(null);
 
   useEffect(() => {
-    auth.onAuthStateChanged((user) => {
-      if (user) {
-        onValue(ref(db, "users/" + user.uid + "/profile"), (snapshot) => {
-          if (snapshot.exists()) {
-            setName(snapshot.val().firstName);
-            setImageUrl(snapshot.val().imageUrl)
-          }
-          else {
-            setName("user")
-          }
-        });
-      }
-    })
-  }, [])
+    setMenuOpen(false);
+    setMobileOpen(false);
+  }, [pathname]);
 
-  const toggleDropdown = () => {
-    setIsOpen(!isOpen);
-  };
+  useEffect(() => {
+    if (!menuOpen) return;
+    const onClick = (e) => !menuRef.current?.contains(e.target) && setMenuOpen(false);
+    const onKey = (e) => e.key === "Escape" && setMenuOpen(false);
+    document.addEventListener("mousedown", onClick);
+    document.addEventListener("keydown", onKey);
+    return () => {
+      document.removeEventListener("mousedown", onClick);
+      document.removeEventListener("keydown", onKey);
+    };
+  }, [menuOpen]);
+
+  if (pathname === "/login" || pathname === "/register") return null;
+
+  const isActive = (href) => (href === "/" ? pathname === "/" : pathname.startsWith(href));
 
   return (
-    <div>
-      {isOpen ? <div onClick={toggleDropdown} className="w-full h-screen fixed top-0 bg-gray-800 opacity-80 z-50">lll</div> : <div className="hidden"></div>}
-      
-    <nav className="bg-white fixed top-0 w-full z-50  ">
-      
-      <div className="max-w-8xl mx-auto px-2 sm:px-6 lg:px-8 shadow-sm shadow-gray-200">
-        
-        <div className="relative flex items-center justify-between h-16">
-          <div className="flex-1 flex items-center px-2 sm:items-stretch justify-between">
-            <div className="flex-shrink-0">
-              <Link
-                to="/"
-                className="text-2xl font-bold uppercase flex  flex-row"
+    <header className="sticky top-0 z-50 border-b border-white/[0.06] bg-ink-950/75 backdrop-blur-xl">
+      <div className="mx-auto flex h-16 max-w-7xl items-center justify-between gap-4 px-4 sm:px-6 lg:px-8">
+        <Logo />
+
+        <nav className="hidden items-center gap-1 rounded-full bg-white/[0.03] p-1 ring-1 ring-white/[0.06] md:flex">
+          {NAV.map((n) => (
+            <Link
+              key={n.href}
+              href={n.href === "/dashboard" && !user ? "/login" : n.href}
+              className={cx(
+                "rounded-full px-4 py-1.5 text-sm font-medium transition",
+                isActive(n.href) ? "bg-white/10 text-white" : "text-slate-400 hover:text-white",
+              )}
+            >
+              {n.label}
+            </Link>
+          ))}
+        </nav>
+
+        <div className="flex items-center gap-2">
+          {user ? (
+            <div className="relative" ref={menuRef}>
+              <button
+                onClick={() => setMenuOpen(!menuOpen)}
+                className="flex items-center gap-2.5 rounded-full py-1 pl-1 pr-3 ring-1 ring-white/10 transition hover:bg-white/5 cursor-pointer"
+                aria-haspopup="menu"
+                aria-expanded={menuOpen}
               >
-                Cryp<h1 className="text-blue-500">stat</h1>
+                <Avatar src={user.imageUrl} name={user.name} className="h-7 w-7 text-xs" />
+                <span className="hidden max-w-[9rem] truncate text-sm font-medium capitalize text-slate-200 sm:block">{user.name}</span>
+                <svg viewBox="0 0 20 20" className="h-4 w-4 text-slate-400" fill="currentColor" aria-hidden>
+                  <path d="M5.5 7.5 10 12l4.5-4.5" stroke="currentColor" strokeWidth="1.5" fill="none" />
+                </svg>
+              </button>
+              {menuOpen && (
+                <div role="menu" className="absolute right-0 mt-2 w-56 animate-fade-up overflow-hidden rounded-2xl border border-white/10 bg-ink-850 p-1.5 shadow-2xl shadow-black/50">
+                  <div className="px-3 py-2">
+                    <p className="text-xs text-slate-500">Signed in as</p>
+                    <p className="truncate text-sm font-semibold capitalize text-white">{user.name}</p>
+                  </div>
+                  <div className="my-1 h-px bg-white/5" />
+                  {[
+                    ["/dashboard", "Markets"],
+                    ["/profile", "Profile"],
+                    ["/profile?tab=wallet", "Wallet"],
+                  ].map(([href, label]) => (
+                    <Link key={href} href={href} role="menuitem" className="block rounded-lg px-3 py-2 text-sm text-slate-300 hover:bg-white/5 hover:text-white">
+                      {label}
+                    </Link>
+                  ))}
+                  <div className="my-1 h-px bg-white/5" />
+                  <form action={logoutAction}>
+                    <button type="submit" role="menuitem" className="w-full rounded-lg px-3 py-2 text-left text-sm text-rose-300 hover:bg-rose-500/10 cursor-pointer">
+                      Sign out
+                    </button>
+                  </form>
+                </div>
+              )}
+            </div>
+          ) : (
+            <>
+              <Link href="/login" className={buttonClass({ variant: "ghost", size: "sm", className: "hidden sm:inline-flex" })}>
+                Log in
               </Link>
-            </div>
-            <div className="hidden sm:block sm:ml-6">
-              <div className="flex space-x-4 items-center">
-                <Link
-                  to="/"
-                  className="text-gray-900 hover:bg-slate-200 hover:text-slate-700 px-3 py-2 rounded-md md:text-base text-sm  "
-                >
-                  Home
-                </Link>
-                {name ? <Link to="dashboard" className="text-gray-900 hover:bg-slate-200 hover:text-slate-700 px-3 py-2 rounded-md md:text-base text-sm  ">
-                  Dashboard
-                </Link> : <Link to="login" className="text-gray-900 hover:bg-slate-200 hover:text-slate-700 px-3 py-2 rounded-md md:text-base text-sm  ">
-                  Dashboard
-                </Link>}
-                <Link
-                  to="/Blog"
-                  className="text-gray-900 hover:bg-slate-200 hover:text-slate-700 px-3 py-2 rounded-md md:text-base text-sm  "
-                >
-                  Blog
-                </Link>
-                
-                <Link
-                  to="/contact"
-                  className="text-gray-900 hover:bg-slate-200 hover:text-slate-700 px-3 py-2 rounded-md md:text-base text-sm  "
-                >
-                  Contact
-                </Link>
-              </div>
-            </div>
-
-            <div className="relative inline-block text-left">
-              <div>
-                {name ? <div className="flex "><div>
-                  <h1 className="px-4 py-2 text-sm  capitalize  ">Welcome! {name}</h1>
-                </div>
-                  <button
-                    onClick={toggleDropdown}
-                    type="button"
-                    className="flex text-sm border-2 border-transparent rounded-full focus:outline-none focus:border-gray-300 transition duration-150 ease-in-out"
-                  >
-                    <img
-                      className="h-8 w-8 rounded-full"
-                      src={imageUrl ? imageUrl : ""}
-                      alt="User"
-                    />
-                  </button></div> : <div className="flex space-x-4"><Link to="login" className="text-gray-900  hover:bg-slate-200 px-3 py-2 rounded-md text-sm ">
-                    Login
-                  </Link>
-                  <Link to="register" className="text-white bg-blue-500 hover:bg-blue-600 px-3 py-2 rounded-md text-sm ">
-                    Register
-                  </Link></div>}
-
-              </div>
-              <div
-                className={`${isOpen ? "block bg-black w-full" : "hidden"
-                  } origin-top-right absolute right-0 mt-2 w-48 rounded-md shadow-lg z-10`}
-              >
-
-                <div className="py-1 bg-white rounded-md shadow-xs">
-                  <Link
-                    to="/" onClick={() => setIsOpen(!isOpen)}
-                    className="block px-4 py-2 text-sm text-gray-700 hover:bg-gray-100 hover:text-gray-900"
-                  >
-                    Home
-                  </Link>
-                  <Link
-                    to="/dashboard" onClick={() => setIsOpen(!isOpen)}
-                    className="block px-4 py-2 text-sm text-gray-700 hover:bg-gray-100 hover:text-gray-900"
-                  >
-                    Dashboard
-                  </Link>
-                  <Link
-                    to="/Blog" onClick={() => setIsOpen(!isOpen)}
-                    className="block px-4 py-2 text-sm text-gray-700 hover:bg-gray-100 hover:text-gray-900 "
-                  >
-                    Blog
-                  </Link>
-                  
-                  <Link
-                    to="/contact" onClick={() => setIsOpen(!isOpen)}
-                    className="block px-4 py-2 text-sm text-gray-700 hover:bg-gray-100 hover:text-gray-900 "
-                  >
-                    Contact
-                  </Link>
-
-                  <hr />
-
-
-                  {!name ? (
-                    <>
-                      {" "}
-                      <Link to="login" className="block px-4 py-2 text-sm text-gray-700 hover:bg-gray-100 hover:text-gray-900 ">
-                        Login
-                      </Link>
-                      <Link to="register" className="block px-4 py-2 text-sm text-gray-700 hover:bg-gray-100 hover:text-gray-900 ">
-                        Register
-                      </Link>
-                    </>
-                  ) : (
-                    <span className="flex flex-col">
-                      <Link
-                        to="profile" onClick={() => setIsOpen(!isOpen)}
-                        className="block px-4 py-2 text-sm text-gray-700 hover:bg-gray-100 hover:text-gray-900"
-                      >
-                        Profile
-                      </Link>
-
-                      <p
-                        onClick={() => {
-                          props.logout(); setIsOpen(!isOpen)
-                        }}
-                        className="block cursor-pointer px-4 py-2 text-sm text-gray-700 hover:bg-gray-100 hover:text-gray-900"
-                      >
-                        Sign out
-                      </p>
-                    </span>
-                  )}
-
-
-
-                </div>
-              </div>
-            </div>
-          </div>
+              <Link href="/register" className={buttonClass({ size: "sm" })}>
+                Get started
+              </Link>
+            </>
+          )}
+          <button
+            className="ml-1 flex h-9 w-9 items-center justify-center rounded-lg text-slate-300 ring-1 ring-white/10 md:hidden cursor-pointer"
+            onClick={() => setMobileOpen(!mobileOpen)}
+            aria-label="Toggle navigation"
+            aria-expanded={mobileOpen}
+          >
+            <svg viewBox="0 0 24 24" className="h-5 w-5" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round">
+              {mobileOpen ? <path d="M6 6l12 12M18 6 6 18" /> : <path d="M4 7h16M4 12h16M4 17h16" />}
+            </svg>
+          </button>
         </div>
       </div>
 
-    </nav>
-    </div>
+      {mobileOpen && (
+        <nav className="border-t border-white/5 px-4 py-3 md:hidden">
+          {NAV.map((n) => (
+            <Link
+              key={n.href}
+              href={n.href === "/dashboard" && !user ? "/login" : n.href}
+              className={cx("block rounded-lg px-3 py-2.5 text-sm font-medium", isActive(n.href) ? "bg-white/10 text-white" : "text-slate-400")}
+            >
+              {n.label}
+            </Link>
+          ))}
+          {!user && (
+            <Link href="/login" className="block rounded-lg px-3 py-2.5 text-sm font-medium text-slate-400">
+              Log in
+            </Link>
+          )}
+        </nav>
+      )}
+    </header>
   );
-};
-
-export default Header;
+}
